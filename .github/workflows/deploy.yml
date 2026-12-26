@@ -26,8 +26,13 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
-      - name: Deploy dist to runner web folder
+      - name: Deploy and start web server on port 3000
         run: |
           mkdir -p /home/github-runner/driftup-web
           rm -rf /home/github-runner/driftup-web/*
           cp -r dist/* /home/github-runner/driftup-web/
+          pkill -f "http.server 3000" || true
+          sleep 0.5
+          env -u RUNNER_TRACKING_ID nohup python3 -m http.server 3000 --bind 0.0.0.0 --directory /home/github-runner/driftup-web > /home/github-runner/driftup-web.log 2>&1 < /dev/null &
+          sleep 1
+          pgrep -f "http.server 3000"
