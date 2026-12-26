@@ -26,8 +26,8 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
-      - name: Deploy dist to web root
+      - name: Deploy dist to runner web folder
         run: |
-          mkdir -p /var/www/driftup
-          rm -rf /var/www/driftup/*
-          cp -r dist/* /var/www/driftup/
+          mkdir -p /home/github-runner/driftup-web
+          rm -rf /home/github-runner/driftup-web/*
+          cp -r dist/* /home/github-runner/driftup-web/
