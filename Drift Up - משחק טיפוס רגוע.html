@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Drift Up – טיפוס רגוע</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js for soft zen audio -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Heebo Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body {
+            font-family: 'Heebo', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #0f172a;
+        }
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.14);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            color: #f8fafc;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen relative overflow-hidden">
+
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top HUD -->
+    <div class="absolute top-0 left-0 right-0 p-4 flex items-center justify-between pointer-events-none z-10">
+        <div class="glass rounded-2xl px-4 py-2 flex items-center gap-4 pointer-events-auto">
+            <div>
+                <div class="text-[11px] opacity-75">קומה</div>
+                <div id="floorEl" class="text-2xl font-bold leading-none tabular-nums">1</div>
+            </div>
+            <div class="h-7 w-px bg-white/20"></div>
+            <div>
+                <div class="text-[11px] opacity-75">ניקוד</div>
+                <div id="scoreEl" class="text-2xl font-bold leading-none tabular-nums text-amber-300">0</div>
+            </div>
+            <div class="h-7 w-px bg-white/20"></div>
+            <div>
+                <div class="text-[11px] opacity-75">שיא</div>
+                <div id="bestEl" class="text-lg font-semibold leading-none tabular-nums">1</div>
+            </div>
+            <div class="h-7 w-px bg-white/20"></div>
+            <div>
+                <div class="text-[11px] opacity-75">חיים</div>
+                <div id="livesEl" class="text-base leading-none tracking-tight">❤️❤️❤️</div>
+            </div>
+        </div>
+        <!-- Combo Badge -->
+        <div id="comboBadge" class="glass rounded-full px-3.5 py-1.5 text-sm font-bold text-amber-300 opacity-0 transition-all duration-200 pointer-events-none scale-90">
+            x1
+        </div>
+        <!-- Sound & Reset buttons -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="soundBtn" title="צליל" class="glass w-10 h-10 rounded-xl flex items-center justify-center hover:scale-105 active:scale-95 transition">
+                <svg id="soundOn" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07"/>
+                </svg>
+                <svg id="soundOff" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6"/>
+                </svg>
+            </button>
+            <button id="resetBtn" title="התחל מחדש" class="glass w-10 h-10 rounded-xl flex items-center justify-center hover:scale-105 active:scale-95 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Floating Toast -->
+    <div id="toast" class="absolute top-20 left-1/2 -translate-x-1/2 pointer-events-none z-20 opacity-0 transition-opacity duration-300">
+        <div id="toastText" class="glass rounded-full px-4 py-1.5 text-sm font-medium whitespace-nowrap"></div>
+    </div>
+
+    <!-- Bottom Hint -->
+    <div id="hint" class="absolute bottom-6 left-1/2 -translate-x-1/2 pointer-events-none z-10 transition-opacity duration-300">
+        <div class="glass rounded-full px-4 py-1.5 text-xs opacity-90 whitespace-nowrap">
+            משכו אחורה כדי לכוון ושחררו כדי לקפוץ למעלה
+        </div>
+    </div>
+
+    <!-- Start Game Overlay -->
+    <div id="startOverlay" class="absolute inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-sm transition-opacity duration-300">
+        <div class="glass rounded-3xl p-8 max-w-xs w-full text-center shadow-2xl border border-white/25">
+            <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-tr from-amber-400 to-yellow-200 flex items-center justify-center shadow-lg shadow-amber-400/30">
+                <span class="text-3xl">✨</span>
+            </div>
+            <h1 class="text-3xl font-bold tracking-tight mb-1">Drift Up</h1>
+            <p class="text-sm opacity-80 mb-5">כוונו, שחררו וטפסו הכי גבוה שאפשר!</p>
+            <div class="grid grid-cols-3 gap-2 mb-5 text-[11px]">
+                <div class="rounded-xl bg-white/10 p-2">
+                    <div class="w-8 h-2.5 mx-auto mb-1 rounded bg-slate-100"></div>
+                    <div class="font-medium">רגיל</div>
+                </div>
+                <div class="rounded-xl bg-white/10 p-2">
+                    <div class="w-8 h-2.5 mx-auto mb-1 rounded bg-purple-400"></div>
+                    <div class="font-medium">חובה</div>
+                </div>
+                <div class="rounded-xl bg-white/10 p-2">
+                    <div class="w-8 h-2.5 mx-auto mb-1 rounded bg-orange-400"></div>
+                    <div class="font-medium">מתפורר</div>
+                </div>
+            </div>
+            <div class="mb-5 text-xs opacity-75">
+                שיא נוכחי: <span id="startBestEl" class="font-bold text-amber-300">1</span>
+            </div>
+            <button id="startBtn" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-900 font-bold text-lg shadow-lg shadow-amber-400/25 hover:brightness-105 active:scale-95 transition">
+                התחל משחק
+            </button>
+        </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameOverOverlay" class="hidden absolute inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+        <div class="glass rounded-3xl p-8 max-w-xs w-full text-center shadow-2xl">
+            <div class="text-4xl mb-2">💔</div>
+            <h2 class="text-2xl font-bold mb-1">נגמרו החיים!</h2>
+            <p class="text-sm opacity-80 mb-5">הטיפוס הסתיים הפעם, בואו ננסה לשבור את השיא</p>
+            <div class="grid grid-cols-2 gap-3 mb-6">
+                <div class="rounded-2xl bg-white/10 p-3">
+                    <div class="text-xs opacity-70">קומה</div>
+                    <div id="finalFloorEl" class="text-2xl font-bold tabular-nums">1</div>
+                </div>
+                <div class="rounded-2xl bg-white/10 p-3">
+                    <div class="text-xs opacity-70">ניקוד</div>
+                    <div id="finalScoreEl" class="text-2xl font-bold tabular-nums text-amber-300">0</div>
+                </div>
+            </div>
+            <button id="playAgainBtn" class="w-full py-3 rounded-2xl bg-amber-400 text-slate-900 font-bold text-base shadow-lg hover:bg-amber-300 active:scale-95 transition">
+                שחקו שוב
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Drift Up - Calm Slingshot Climbing Game
+         * Pull back anywhere on the screen to aim with a dotted trajectory arc,
+         * release to launch the glowing orb to the next floating ledge.
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const floorEl = document.getElementById('floorEl');
+        const scoreEl = document.getElementById('scoreEl');
+        const comboBadge = document.getElementById('comboBadge');
+        const bestEl = document.getElementById('bestEl');
+        const livesEl = document.getElementById('livesEl');
+        const startOverlay = document.getElementById('startOverlay');
+        const startBtn = document.getElementById('startBtn');
+        const startBestEl = document.getElementById('startBestEl');
+        const gameOverOverlay = document.getElementById('gameOverOverlay');
+        const finalFloorEl = document.getElementById('finalFloorEl');
+        const finalScoreEl = document.getElementById('finalScoreEl');
+        const playAgainBtn = document.getElementById('playAgainBtn');
+        const hintEl = document.getElementById('hint');
+        const toastEl = document.getElementById('toast');
+        const toastText = document.getElementById('toastText');
+        const soundBtn = document.getElementById('soundBtn');
+        const soundOn = document.getElementById('soundOn');
+        const soundOff = document.getElementById('soundOff');
+        const resetBtn = document.getElementById('resetBtn');
+
+        // --- Audio (Tone.js) ---
+        let soundEnabled = true;
+        let chime = null;
+
+        async function initAudio() {
+            if (!chime && typeof Tone !== 'undefined') {
+                try {
+                    await Tone.start();
+                    chime = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'sine' },
+                        envelope: { attack: 0.02, decay: 0.35, sustain: 0.08, release: 1.4 }
+                    }).toDestination();
+                    chime.volume.value = -14;
+                } catch (e) {}
+            }
+        }
+
+        function playNote(floor) {
+            if (!soundEnabled || !chime) return;
+            try {
+                const scale = ['C4', 'D4', 'E4', 'G4', 'A4', 'C5', 'D5', 'E5', 'G5'];
+                const note = scale[(floor - 1) % scale.length];
+                chime.triggerAttackRelease(note, '2n');
+            } catch (e) {}
+        }
+
+        // --- Physics & World Config ---
+        const GRAVITY = 0.42;
+        const MAX_PULL = 145;
+        const LAUNCH_POWER = 0.145;
+        const ORB_RADIUS = 13;
+
+        const state = {
+            w: 0,
+            h: 0,
+            dpr: 1,
+            camY: 0,
+            targetCamY: 0,
+            floor: 1,
+            score: 0,
+            combo: 0,
+            lives: 3,
+            maxLives: 3,
+            started: false,
+            gameOver: false,
+            best: parseInt(localStorage.getItem('driftup_best') || '1', 10),
+            ledges: [],
+            gems: [],
+            shockwaves: [],
+            floatingTexts: [],
+            stars: [],
+            particles: [],
+            trail: [],
+            shake: 0,
+            flashAlpha: 0,
+            flashColor: '#fde047',
+            orb: { x: 0, y: 0, vx: 0, vy: 0, grounded: true, ledgeIndex: 0 },
+            aiming: false,
+            dragStartX: 0,
+            dragStartY: 0,
+            dragX: 0,
+            dragY: 0,
+            time: 0,
+            toastTimer: null
+        };
+
+        bestEl.textContent = state.best;
+        startBestEl.textContent = state.best;
+
+        function resize() {
+            state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+            state.w = window.innerWidth;
+            state.h = window.innerHeight;
+            canvas.width = state.w * state.dpr;
+            canvas.height = state.h * state.dpr;
+            canvas.style.width = state.w + 'px';
+            canvas.style.height = state.h + 'px';
+            ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+        }
+
+        window.addEventListener('resize', resize);
+
+        function showToast(msg) {
+            toastText.textContent = msg;
+            toastEl.style.opacity = '1';
+            clearTimeout(state.toastTimer);
+            state.toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, 1600);
+        }
+
+        function initStars() {
+            state.stars = [];
+            for (let i = 0; i < 90; i++) {
+                state.stars.push({
+                    x: Math.random(),
+                    y: Math.random(),
+                    r: 0.6 + Math.random() * 1.5,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        function createLedge(index, prevLedge) {
+            const safeW = Math.max(300, state.w);
+            const margin = 48;
+            if (index === 0) {
+                return { x: safeW / 2, y: 0, w: Math.min(180, safeW * 0.45), h: 14, index: 0, type: 'normal', moveSpeed: 0, moveRange: 0, baseX: safeW / 2, phase: 0, prevX: safeW / 2 };
+            }
+            const gapY = 125 + Math.random() * Math.min(55, 25 + index * 1.1);
+            const y = prevLedge.y - gapY;
+            // Harder difficulty: ledges get narrower faster as you climb
+            const shrink = Math.min(62, index * 2.1);
+            const w = Math.max(58, 128 - shrink + Math.random() * 18);
+            const maxOffsetX = Math.min(155, safeW * 0.36);
+            let x = prevLedge.x + (Math.random() - 0.5) * 2 * maxOffsetX;
+            x = Math.max(margin + w / 2, Math.min(safeW - margin - w / 2, x));
+            const isGate = index > 2 && (index % 5 === 0);
+
+            // Moving ledges start appearing from floor 4 and get more frequent & faster
+            const moveChance = index < 3 ? 0 : Math.min(0.75, 0.25 + (index - 3) * 0.035);
+            const isMoving = !isGate && Math.random() < moveChance;
+            const moveSpeed = isMoving ? (1.0 + Math.min(2.6, index * 0.08)) * (Math.random() < 0.5 ? 1 : -1) : 0;
+            const moveRange = isMoving ? Math.min(70, (safeW - margin * 2 - w) * 0.28) : 0;
+
+            // Crumbling ledges start appearing from floor 3 and disappear after standing on them
+            const crumbleChance = index < 2 ? 0 : Math.min(0.42, 0.14 + (index - 2) * 0.02);
+            const isCrumble = !isGate && Math.random() < crumbleChance;
+            const type = isGate ? 'gate' : isCrumble ? 'crumble' : 'normal';
+
+            // Spawn a collectible gem above some ledges
+            if (Math.random() < 0.65) {
+                state.gems.push({
+                    x: x + (Math.random() - 0.5) * 40,
+                    y: y - 42 - Math.random() * 26,
+                    r: 8,
+                    collected: false,
+                    pulse: Math.random() * Math.PI * 2
+                });
+            }
+            return {
+                x, y, w, h: 13, index, type,
+                moveSpeed, moveRange, baseX: x, phase: Math.random() * Math.PI * 2, prevX: x,
+                crumbleTime: 2.2, // seconds before disappearing
+                crumbleLeft: 2.2,
+                crumbling: false,
+                broken: false,
+                cleared: !isGate
+            };
+        }
+
+        function ensureLedgesAhead() {
+            while (state.ledges.length < state.floor + 14) {
+                const prev = state.ledges[state.ledges.length - 1];
+                state.ledges.push(createLedge(state.ledges.length, prev));
+            }
+        }
+
+        function updateLivesUI() {
+            livesEl.textContent = '❤️'.repeat(Math.max(0, state.lives)) + '🖤'.repeat(Math.max(0, state.maxLives - state.lives));
+        }
+
+        function triggerGameOver() {
+            state.gameOver = true;
+            state.aiming = false;
+            finalFloorEl.textContent = state.floor;
+            finalScoreEl.textContent = state.score;
+            gameOverOverlay.classList.remove('hidden');
+        }
+
+        function resetGame() {
+            state.ledges = [createLedge(0, null)];
+            state.gems = [];
+            state.shockwaves = [];
+            state.floatingTexts = [];
+            state.floor = 1;
+            state.score = 0;
+            state.combo = 0;
+            state.lives = state.maxLives;
+            state.gameOver = false;
+            state.shake = 0;
+            state.flashAlpha = 0;
+            state.particles = [];
+            state.trail = [];
+            state.orb = {
+                x: state.ledges[0].x,
+                y: state.ledges[0].y - ORB_RADIUS,
+                vx: 0,
+                vy: 0,
+                grounded: true,
+                ledgeIndex: 0
+            };
+            state.camY = 0;
+            state.targetCamY = 0;
+            ensureLedgesAhead();
+            floorEl.textContent = state.floor;
+            scoreEl.textContent = state.score;
+            updateLivesUI();
+            gameOverOverlay.classList.add('hidden');
+            comboBadge.style.opacity = '0';
+            hintEl.style.opacity = '1';
+        }
+
+        function spawnShockwave(x, y, color = '#fde047', maxR = 75) {
+            state.shockwaves.push({ x, y, r: 8, maxR, alpha: 0.9, color });
+        }
+
+        function spawnBurst(x, y, count = 16, color = '#fde047') {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 2.0 + Math.random() * 6.0;
+                const colors = [color, '#ffffff', '#fef08a', '#fb923c', '#38bdf8'];
+                const chosen = Math.random() < 0.65 ? color : colors[Math.floor(Math.random() * colors.length)];
+                state.particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    r: 2.2 + Math.random() * 4.2,
+                    color: chosen,
+                    life: 1
+                });
+            }
+        }
+
+        function triggerFlash(color = '#fde047', strength = 0.28) {
+            state.flashColor = color;
+            state.flashAlpha = Math.max(state.flashAlpha, strength);
+        }
+
+        function spawnFloatingText(x, y, text, color = '#fef08a') {
+            state.floatingTexts.push({ x, y, text, color, life: 1, vy: -1.8 });
+        }
+
+        function addScore(points, x, y, label = '') {
+            state.score += points;
+            scoreEl.textContent = state.score;
+            if (label) {
+                spawnFloatingText(x, y, `${label} +${points}`);
+            } else {
+                spawnFloatingText(x, y, `+${points}`);
+            }
+        }
+
+        // --- Controls (Touch & Mouse Slingshot) ---
+        function getPointerPos(e) {
+            const t = e.touches ? e.touches[0] : (e.changedTouches ? e.changedTouches[0] : e);
+            return { x: t.clientX, y: t.clientY };
+        }
+
+        function onDown(e) {
+            if (!state.started || !state.orb.grounded || state.gameOver) return;
+            initAudio();
+            const p = getPointerPos(e);
+            state.aiming = true;
+            state.dragStartX = p.x;
+            state.dragStartY = p.y;
+            state.dragX = p.x;
+            state.dragY = p.y;
+        }
+
+        function onMove(e) {
+            if (!state.aiming) return;
+            const p = getPointerPos(e);
+            state.dragX = p.x;
+            state.dragY = p.y;
+        }
+
+        function onUp() {
+            if (!state.aiming) return;
+            state.aiming = false;
+
+            const dx = state.dragStartX - state.dragX;
+            const dy = state.dragStartY - state.dragY;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 16) return;
+
+            const clamped = Math.min(dist, MAX_PULL);
+            const nx = dx / dist;
+            const ny = dy / dist;
+
+            // Only launch upward
+            if (ny > -0.1) return;
+
+            state.orb.vx = nx * clamped * LAUNCH_POWER;
+            state.orb.vy = ny * clamped * LAUNCH_POWER;
+            state.orb.grounded = false;
+            spawnBurst(state.orb.x, state.orb.y, 12, '#fef08a');
+            spawnShockwave(state.orb.x, state.orb.y, '#fde047', 42);
+            state.shake = Math.max(state.shake, 2.5);
+            hintEl.style.opacity = '0';
+        }
+
+        canvas.addEventListener('mousedown', onDown);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+        canvas.addEventListener('touchstart', onDown, { passive: true });
+        window.addEventListener('touchmove', onMove, { passive: true });
+        window.addEventListener('touchend', onUp, { passive: true });
+
+        soundBtn.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            soundOn.classList.toggle('hidden', !soundEnabled);
+            soundOff.classList.toggle('hidden', soundEnabled);
+        });
+
+        resetBtn.addEventListener('click', () => {
+            initAudio();
+            state.started = true;
+            startOverlay.classList.add('hidden');
+            resetGame();
+            showToast('התחלה חדשה!');
+        });
+
+        startBtn.addEventListener('click', () => {
+            initAudio();
+            state.started = true;
+            startOverlay.style.opacity = '0';
+            setTimeout(() => startOverlay.classList.add('hidden'), 300);
+            resetGame();
+            playNote(1);
+        });
+
+        playAgainBtn.addEventListener('click', () => {
+            initAudio();
+            state.started = true;
+            resetGame();
+        });
+
+        // --- Rendering ---
+        function lerpColor(hexA, hexB, t) {
+            const a = parseInt(hexA.slice(1), 16);
+            const b = parseInt(hexB.slice(1), 16);
+            const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+            const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+            return `rgb(${Math.round(ar + (br - ar) * t)}, ${Math.round(ag + (bg - ag) * t)}, ${Math.round(ab + (bb - ab) * t)})`;
+        }
+
+        function drawBackground() {
+            const t = Math.min(1, (state.floor - 1) / 30);
+            const top = lerpColor('#1e3a5f', '#0b1026', t);
+            const bot = lerpColor('#3b6e8c', '#1e1b4b', t);
+            const grad = ctx.createLinearGradient(0, 0, 0, state.h);
+            grad.addColorStop(0, top);
+            grad.addColorStop(1, bot);
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, state.w, state.h);
+
+            state.stars.forEach(s => {
+                const twinkle = 0.4 + 0.6 * Math.sin(state.time * 1.8 + s.phase);
+                ctx.fillStyle = `rgba(255,255,255,${twinkle * (0.35 + t * 0.55)})`;
+                ctx.beginPath();
+                ctx.arc(s.x * state.w, (s.y * state.h + state.camY * 0.08) % state.h, s.r, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function updatePhysics() {
+            // Update moving ledges first
+            const safeW = Math.max(300, state.w);
+            const margin = 36;
+            for (const l of state.ledges) {
+                l.prevX = l.x;
+                if (l.moveSpeed !== 0) {
+                    l.phase += Math.abs(l.moveSpeed) * 0.018;
+                    const newX = l.baseX + Math.sin(l.phase) * l.moveRange;
+                    l.x = Math.max(margin + l.w / 2, Math.min(safeW - margin - l.w / 2, newX));
+                }
+            }
+
+            // Carry orb smoothly if standing on a moving ledge
+            if (state.orb.grounded) {
+                const currentLedge = state.ledges[state.orb.ledgeIndex];
+                if (currentLedge && currentLedge.moveSpeed !== 0) {
+                    state.orb.x += (currentLedge.x - currentLedge.prevX);
+                }
+                // Handle crumbling ledge countdown while standing on it
+                if (currentLedge && currentLedge.type === 'crumble' && !currentLedge.broken) {
+                    currentLedge.crumbling = true;
+                    currentLedge.crumbleLeft -= 0.016;
+                    if (currentLedge.crumbleLeft <= 0) {
+                        currentLedge.broken = true;
+                        state.orb.grounded = false;
+                        state.orb.vy = 1;
+                        spawnBurst(currentLedge.x, currentLedge.y + 6, 22, '#fb923c');
+                        spawnFloatingText(currentLedge.x, currentLedge.y - 16, 'המדף נעלם!', '#fdba74');
+                        state.shake = Math.max(state.shake, 5);
+                    }
+                }
+                return;
+            }
+
+            if (!state.orb.grounded) {
+                const prevY = state.orb.y;
+                state.orb.vy += GRAVITY;
+                state.orb.x += state.orb.vx;
+                state.orb.y += state.orb.vy;
+
+                // Soft wall bounce
+                if (state.orb.x < ORB_RADIUS) {
+                    state.orb.x = ORB_RADIUS;
+                    state.orb.vx *= -0.78;
+                } else if (state.orb.x > state.w - ORB_RADIUS) {
+                    state.orb.x = state.w - ORB_RADIUS;
+                    state.orb.vx *= -0.78;
+                }
+
+                // Trail
+                state.trail.push({ x: state.orb.x, y: state.orb.y, alpha: 0.6 });
+                if (state.trail.length > 18) state.trail.shift();
+
+                // Gem collection check
+                for (const g of state.gems) {
+                    if (g.collected) continue;
+                    const dist = Math.hypot(state.orb.x - g.x, state.orb.y - g.y);
+                    if (dist < ORB_RADIUS + g.r + 10) {
+                        g.collected = true;
+                        const bonus = 50 * Math.max(1, state.combo);
+                        spawnBurst(g.x, g.y, 26, '#38bdf8');
+                        spawnShockwave(g.x, g.y, '#38bdf8', 75);
+                        triggerFlash('#38bdf8', 0.18);
+                        state.shake = Math.max(state.shake, 5.5);
+                        playNote(state.floor + 4);
+                    }
+                }
+
+                // Landing check (only when falling down)
+                if (state.orb.vy > 0) {
+                    // Check if there is an uncleared mandatory gate ledge below the orb
+                    const activeGate = state.ledges.find(gl => gl.type === 'gate' && !gl.cleared && gl.index > state.orb.ledgeIndex);
+                    for (const l of state.ledges) {
+                        if (l.broken) continue;
+                        // Ledges above an uncleared mandatory gate are intangible (ghosted)
+                        if (activeGate && l.index > activeGate.index) continue;
+                        const topY = l.y;
+                        const wasAbove = prevY + ORB_RADIUS <= topY + 6;
+                        const nowBelow = state.orb.y + ORB_RADIUS >= topY;
+                        const withinX = state.orb.x >= l.x - l.w / 2 - 4 && state.orb.x <= l.x + l.w / 2 + 4;
+                        if (wasAbove && nowBelow && withinX) {
+                            const climbed = l.index > state.orb.ledgeIndex;
+                            const distFromCenter = Math.abs(state.orb.x - l.x);
+                            const isPerfect = distFromCenter < l.w * 0.18;
+
+                            if (l.type === 'gate' && !l.cleared) {
+                                l.cleared = true;
+                                l.type = 'normal';
+                                addScore(150 * Math.max(1, state.combo), state.orb.x, topY - 26, 'שער נפתח! 🔓');
+                                spawnBurst(state.orb.x, topY, 38, '#a855f7');
+                                spawnShockwave(state.orb.x, topY, '#c084fc', 120);
+                                triggerFlash('#c084fc', 0.28);
+                                state.shake = 8;
+                                playNote(state.floor + 5);
+                            }
+
+                            state.orb.y = topY - ORB_RADIUS;
+                            state.orb.vx = 0;
+                            state.orb.vy = 0;
+                            state.orb.grounded = true;
+                            state.orb.ledgeIndex = l.index;
+
+                            const newFloor = l.index + 1;
+                            if (newFloor > state.floor) {
+                                state.floor = newFloor;
+                                floorEl.textContent = state.floor;
+                                state.combo = isPerfect ? state.combo + 2 : state.combo + 1;
+                                const pts = (isPerfect ? 100 : 40) * Math.max(1, state.combo);
+                                addScore(pts, state.orb.x, l.y - 20, isPerfect ? 'PERFECT!' : '');
+                                if (isPerfect) {
+                                    spawnBurst(state.orb.x, l.y, 38, '#fde047');
+                                    spawnShockwave(state.orb.x, l.y, '#fde047', 120);
+                                    triggerFlash('#fde047', 0.26);
+                                    state.shake = 9;
+                                } else {
+                                    spawnBurst(state.orb.x, l.y, 22, '#fb923c');
+                                    spawnShockwave(state.orb.x, l.y, '#fde68a', 68);
+                                    state.shake = 4.5;
+                                }
+
+                                comboBadge.textContent = `x${state.combo} קומבו`;
+                                comboBadge.style.opacity = state.combo >= 2 ? '1' : '0';
+                                comboBadge.style.transform = 'scale(1.12)';
+                                setTimeout(() => { comboBadge.style.transform = 'scale(1)'; }, 150);
+
+                                if (state.floor > state.best) {
+                                    state.best = state.floor;
+                                    bestEl.textContent = state.best;
+                                    startBestEl.textContent = state.best;
+                                    localStorage.setItem('driftup_best', String(state.best));
+                                }
+                                if (state.floor % 5 === 0) {
+                                    showToast(`קומה ${state.floor}! ממשיכים למעלה`);
+                                }
+                            } else {
+                                state.combo = 0;
+                                comboBadge.style.opacity = '0';
+                            }
+
+                            state.targetCamY = -l.y;
+                            state.trail = [];
+                            playNote(state.floor);
+                            ensureLedgesAhead();
+                            break;
+                        }
+                    }
+                }
+
+                // If fell below current ledge, lose a life!
+                const safeLedge = state.ledges[state.orb.ledgeIndex];
+                if (state.orb.y > safeLedge.y + state.h * 0.48) {
+                    state.lives -= 1;
+                    updateLivesUI();
+                    state.combo = 0;
+                    comboBadge.style.opacity = '0';
+                    state.trail = [];
+                    state.shake = 10;
+
+                    if (state.lives <= 0) {
+                        spawnBurst(state.orb.x, safeLedge.y, 28, '#f43f5e');
+                        triggerGameOver();
+                        return;
+                    }
+
+                    state.orb.x = safeLedge.x;
+                    state.orb.y = safeLedge.y - ORB_RADIUS;
+                    state.orb.vx = 0;
+                    state.orb.vy = 0;
+                    state.orb.grounded = true;
+                    spawnBurst(state.orb.x, state.orb.y, 16, '#fb7185');
+                    spawnFloatingText(state.orb.x, state.orb.y - 26, 'נפסלת! -1 ❤️', '#fda4af');
+                }
+            }
+        }
+
+        function animate() {
+            state.time += 0.016;
+            updatePhysics();
+            state.camY += (state.targetCamY - state.camY) * 0.08;
+            if (state.shake > 0.1) {
+                state.shake *= 0.85;
+            } else {
+                state.shake = 0;
+            }
+
+            ctx.save();
+            if (state.shake > 0) {
+                ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+            }
+
+            drawBackground();
+
+            const baseScreenY = state.h * 0.72 + state.camY;
+
+            // Ledges
+            const activeGate = state.ledges.find(gl => gl.type === 'gate' && !gl.cleared && gl.index > state.orb.ledgeIndex);
+            state.ledges.forEach(l => {
+                if (l.broken) return;
+                const sy = baseScreenY + l.y;
+                if (sy < -60 || sy > state.h + 80) return;
+
+                const isCurrent = l.index === state.orb.ledgeIndex;
+                const isGate = l.type === 'gate' && !l.cleared;
+                const isCrumble = l.type === 'crumble';
+                const isLockedAboveGate = activeGate && l.index > activeGate.index;
+                const shakeX = (isCrumble && l.crumbling) ? (Math.random() - 0.5) * 6 : 0;
+                const baseAlpha = (isCrumble && l.crumbling) ? Math.max(0.25, l.crumbleLeft / l.crumbleTime) : 1;
+                const alpha = isLockedAboveGate ? 0.25 : baseAlpha;
+
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = isGate
+                    ? 'rgba(168, 85, 247, 0.96)'
+                    : isCrumble
+                        ? 'rgba(251, 146, 60, 0.95)'
+                        : isCurrent ? 'rgba(253, 230, 138, 0.92)' : 'rgba(241, 245, 249, 0.88)';
+                ctx.shadowColor = isGate
+                    ? 'rgba(168, 85, 247, 0.85)'
+                    : isCrumble
+                        ? 'rgba(251, 146, 60, 0.65)'
+                        : isCurrent ? 'rgba(253, 230, 138, 0.45)' : 'rgba(15, 23, 42, 0.35)';
+                ctx.shadowBlur = isGate ? 24 : isCrumble ? 14 : isCurrent ? 16 : 8;
+                ctx.beginPath();
+                ctx.roundRect(l.x - l.w / 2 + shakeX, sy, l.w, l.h, 7);
+                ctx.fill();
+
+                // Center target marker on normal ledges for PERFECT hits
+                if (!isGate && !isCrumble && l.index > 0) {
+                    ctx.fillStyle = 'rgba(245, 158, 11, 0.65)';
+                    ctx.fillRect(l.x - 10 + shakeX, sy + 2, 20, 4);
+                }
+
+                // Lock icon & subtle gate line on mandatory gate ledges
+                if (isGate) {
+                    ctx.strokeStyle = 'rgba(192, 132, 252, 0.25)';
+                    ctx.setLineDash([6, 6]);
+                    ctx.beginPath();
+                    ctx.moveTo(0, sy + l.h / 2);
+                    ctx.lineTo(state.w, sy + l.h / 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    ctx.font = '13px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('🔒 חובה', l.x + shakeX, sy - 6);
+                }
+
+                // Timer bar on crumbling ledges when active
+                if (isCrumble && l.crumbling) {
+                    const ratio = Math.max(0, l.crumbleLeft / l.crumbleTime);
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                    ctx.fillRect(l.x - l.w / 2 + shakeX, sy + l.h - 3, l.w * ratio, 3);
+                }
+                ctx.restore();
+            });
+
+            // Collectible Gems
+            state.gems.forEach(g => {
+                if (g.collected) return;
+                const gy = baseScreenY + g.y + Math.sin(state.time * 3 + g.pulse) * 5;
+                if (gy < -40 || gy > state.h + 40) return;
+                ctx.save();
+                ctx.translate(g.x, gy);
+                ctx.rotate(state.time * 1.5 + g.pulse);
+                ctx.fillStyle = '#38bdf8';
+                ctx.shadowColor = '#38bdf8';
+                ctx.shadowBlur = 14;
+                ctx.beginPath();
+                ctx.moveTo(0, -g.r);
+                ctx.lineTo(g.r, 0);
+                ctx.lineTo(0, g.r);
+                ctx.lineTo(-g.r, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // Shockwaves
+            for (let i = state.shockwaves.length - 1; i >= 0; i--) {
+                const sw = state.shockwaves[i];
+                sw.r += (sw.maxR - sw.r) * 0.14;
+                sw.alpha -= 0.032;
+                if (sw.alpha <= 0) {
+                    state.shockwaves.splice(i, 1);
+                    continue;
+                }
+                ctx.save();
+                ctx.strokeStyle = sw.color;
+                ctx.globalAlpha = sw.alpha;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(sw.x, baseScreenY + sw.y, sw.r, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Aiming trajectory preview (dotted arc)
+            if (state.aiming && state.orb.grounded) {
+                const dx = state.dragStartX - state.dragX;
+                const dy = state.dragStartY - state.dragY;
+                const dist = Math.hypot(dx, dy);
+                if (dist >= 16) {
+                    const clamped = Math.min(dist, MAX_PULL);
+                    const nx = dx / dist;
+                    const ny = dy / dist;
+                    if (ny <= -0.1) {
+                        const vx = nx * clamped * LAUNCH_POWER;
+                        const vy = ny * clamped * LAUNCH_POWER;
+                        let px = state.orb.x;
+                        let py = state.orb.y;
+                        let pvx = vx;
+                        let pvy = vy;
+                        for (let i = 0; i < 18; i++) {
+                            pvy += GRAVITY;
+                            px += pvx;
+                            py += pvy;
+                            if (px < ORB_RADIUS) { px = ORB_RADIUS; pvx *= -0.78; }
+                            if (px > state.w - ORB_RADIUS) { px = state.w - ORB_RADIUS; pvx *= -0.78; }
+                            ctx.fillStyle = `rgba(255, 255, 255, ${0.85 - i * 0.04})`;
+                            ctx.beginPath();
+                            ctx.arc(px, baseScreenY + py, Math.max(2, 4.5 - i * 0.15), 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
+                }
+            }
+
+            // Orb trail
+            for (let i = 0; i < state.trail.length; i++) {
+                const tr = state.trail[i];
+                const a = (i / state.trail.length) * 0.45;
+                ctx.fillStyle = `rgba(254, 243, 199, ${a})`;
+                ctx.beginPath();
+                ctx.arc(tr.x, baseScreenY + tr.y, ORB_RADIUS * (i / state.trail.length) * 0.85, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Glowing Orb
+            ctx.save();
+            const ox = state.orb.x;
+            const oy = baseScreenY + state.orb.y;
+            const glow = ctx.createRadialGradient(ox, oy, 2, ox, oy, ORB_RADIUS * 2.1);
+            glow.addColorStop(0, 'rgba(255, 251, 235, 1)');
+            glow.addColorStop(0.45, 'rgba(253, 224, 71, 0.75)');
+            glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(ox, oy, ORB_RADIUS * 2.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#fffbeb';
+            ctx.beginPath();
+            ctx.arc(ox, oy, ORB_RADIUS, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Particles
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const pt = state.particles[i];
+                pt.x += pt.vx;
+                pt.y += pt.vy;
+                pt.vy += 0.12; // subtle gravity for fireworks feel
+                pt.vx *= 0.985;
+                pt.life -= 0.022;
+                if (pt.life <= 0) {
+                    state.particles.splice(i, 1);
+                    continue;
+                }
+                ctx.globalAlpha = pt.life;
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, baseScreenY + pt.y, pt.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+
+            // Floating score texts
+            for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+                const ft = state.floatingTexts[i];
+                ft.y += ft.vy;
+                ft.life -= 0.02;
+                if (ft.life <= 0) {
+                    state.floatingTexts.splice(i, 1);
+                    continue;
+                }
+                ctx.save();
+                ctx.globalAlpha = ft.life;
+                ctx.font = 'bold 20px Heebo, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.shadowColor = ft.color;
+                ctx.shadowBlur = 12;
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, baseScreenY + ft.y);
+                ctx.restore();
+            }
+
+            // Subtle dopamine screen flash
+            if (state.flashAlpha > 0.01) {
+                ctx.save();
+                ctx.fillStyle = state.flashColor;
+                ctx.globalAlpha = state.flashAlpha;
+                ctx.fillRect(0, 0, state.w, state.h);
+                ctx.restore();
+                state.flashAlpha *= 0.84;
+            }
+
+            ctx.restore();
+            requestAnimationFrame(animate);
+        }
+
+        window.onload = function () {
+            resize();
+            initStars();
+            resetGame();
+            animate();
+        };
+    </script>
+</body>
+</html>
